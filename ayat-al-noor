@@ -407,5 +407,136 @@ document.addEventListener('click',e=>{
 /* link to the video-style explainer */
 new MutationObserver(()=>{const d=$('#daily');if(d&&!$('#watch'))d.closest('.card').insertAdjacentHTML('beforebegin','<p class="sub"><a id="watch" href="watch.html" style="color:#e8bd63">▶ Watch Al-Fatihah 1:2</a></p>')}).observe(app,{childList:true,subtree:true});
 </script>
+<script>
+/* Opening video, whole-Qur'an page reader, bookmark */
+(()=>{
+const TOTAL=604,KEY='ayat_bm',LAST='ayat_last';
+let bm=store.get(KEY,null),page=Math.min(TOTAL,Math.max(1,+store.get(LAST,1)||1)),cache={},turning=false,list=[];
+document.getElementById('open')?.remove();
+document.body.insertAdjacentHTML('beforeend',`<style>
+#rd{position:fixed;inset:0;z-index:12;background:#07131a;display:none;flex-direction:column}
+#rd.on{display:flex}
+.bar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid #1f3b46}
+.bar select{flex:1;min-width:0;font:inherit;color:inherit;background:#0e222b;border:1px solid #1f3b46;border-radius:12px;padding:8px}
+#stage{flex:1;overflow-y:auto;padding:12px;perspective:1400px;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+#pg{max-width:620px;margin:0 auto;transition:transform .28s ease-in,opacity .28s;transform-origin:left center}
+.rp{background:#fbf6e9;color:#16120c;border:9px solid #2d6da8;border-image:repeating-linear-gradient(45deg,#2d6da8 0 5px,#fff 5px 7px,#16436b 7px 12px) 9;padding:10px 12px;direction:rtl;font-family:'Scheherazade New','Amiri Quran',serif;box-shadow:0 12px 30px #0008}
+.rp .lines{font-size:clamp(1.35rem,5.6vw,1.9rem);line-height:2.7;text-align:justify;background:repeating-linear-gradient(transparent 0 calc(2.7em - 1px),#4a6a8a55 0 2.7em)}
+.rp .band{border:3px double #7a4a24;background:linear-gradient(#f3e3a8,#dcebc4);text-align:center;font-size:1.35rem;margin:8px 0;padding:2px}
+.rp .v{cursor:pointer;border-radius:6px}
+.rp .v.mk{background:#e8bd6355;box-shadow:0 2px 0 #b8861f}
+.rp .end{color:#16436b;margin:0 3px}
+.rp .no{text-align:center;color:#16436b;font:600 1rem system-ui;padding-top:8px}
+#ft{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid #1f3b46}
+#sl{flex:1;direction:rtl;accent-color:#e8bd63}
+#bmgo{display:none}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#e8bd63;color:#1c1308;border-radius:20px;padding:8px 16px;z-index:40;opacity:0;transition:opacity .3s;pointer-events:none}
+#fab{position:fixed;right:14px;bottom:14px;z-index:4;background:#e8bd63;color:#1c1308;border:0;border-radius:26px;padding:12px 18px;font-weight:600;box-shadow:0 6px 18px #0008;display:none}
+#intro{position:fixed;inset:0;z-index:30;background:#000;transition:opacity .8s}
+#intro video{width:100%;height:100%;object-fit:cover}
+#intro button{position:absolute;right:14px;top:14px;background:#000a;color:#fff;border-color:#fff6}
+#intro #tapv{right:auto;left:50%;top:auto;bottom:12vh;transform:translateX(-50%);font-size:1.1rem;padding:12px 26px}
+</style>
+<div id="rd"><div class="bar"><button id="rhome">‹ Home</button><select id="rsel" aria-label="Go to surah"></select><button id="rbm" aria-label="Bookmark this page">🔖</button></div>
+<div id="stage"><div id="pg"></div></div>
+<div id="ft"><button id="rn" aria-label="Next page">‹</button><input id="sl" type="range" min="1" max="${TOTAL}" aria-label="Page"><button id="rp" aria-label="Previous page">›</button><span id="cnt" class="dim" style="min-width:5.5em;text-align:center"></span></div></div>
+<button id="fab">📖 Read Qur'an</button><div id="toast"></div>
+<div id="intro"><video id="iv" src="opening.mp4" muted playsinline preload="auto"></video><button id="skipv">Skip ›</button><button id="tapv" hidden>▶ Tap to begin</button></div>`);
+const rd=$('#rd'),pg=$('#pg'),sl=$('#sl'),fab=$('#fab');
+const say=t=>{const e=$('#toast');e.textContent=t;e.style.opacity=1;clearTimeout(say.t);say.t=setTimeout(()=>e.style.opacity=0,1800)};
+const num=n=>n.toLocaleString('ar-EG');
+const plain=s=>s.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g,'');
+
+async function fetchPage(n){
+  if(cache[n])return cache[n];
+  return cache[n]=(await get(`${A}/page/${n}/quran-uthmani`)).data.ayahs;
+}
+function html(ayahs){
+  let out='',buf='';const flush=()=>{if(buf)out+=`<div class="lines">${buf}</div>`;buf=''};
+  ayahs.forEach(a=>{
+    let text=a.text;const s=a.surah.number,k=s+':'+a.numberInSurah;
+    if(a.numberInSurah==1){
+      flush();out+=`<div class="band">${esc(a.surah.name)}</div>`;
+      const w=text.split(' ');
+      if(s!=1&&s!=9&&plain(w[0])=='بسم'){out+=`<div class="band">${esc(w.slice(0,4).join(' '))}</div>`;text=w.slice(4).join(' ')}
+    }
+    buf+=`<span class="v${bm&&bm.key==k?' mk':''}" data-k="${k}">${esc(text)} <span class="end">﴿${num(a.numberInSurah)}﴾</span></span> `;
+  });
+  flush();return out;
+}
+async function render(n){
+  try{
+    const a=await fetchPage(n);
+    pg.innerHTML=`<div class="rp">${html(a)}<div class="no">${n}</div></div>`;
+    $('#rsel').value=a[0].surah.number;
+  }catch(e){pg.innerHTML=`<div class="card" style="text-align:center">Couldn't load page ${n}.<div class="row"><button id="rtry">Try again</button></div></div>`;$('#rtry').onclick=()=>render(n)}
+  $('#stage').scrollTop=0;
+  if(n<TOTAL)fetchPage(n+1).catch(()=>{});if(n>1)fetchPage(n-1).catch(()=>{});
+}
+function chrome(){
+  sl.value=page;$('#cnt').textContent=`${page} / ${TOTAL}`;
+  $('#rbm').style.background=bm&&bm.page==page?'#e8bd63':'';
+  const g=$('#bmgo');if(g)g.style.display=bm&&bm.page!=page?'inline-block':'none';
+  store.set(LAST,page);
+}
+async function go(n,dir=0){
+  n=Math.min(TOTAL,Math.max(1,Math.round(n)));
+  if(turning||n==page&&dir)return;turning=true;
+  if(dir&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    pg.style.transform=`rotateY(${dir>0?-70:70}deg) translateX(${dir>0?30:-30}%)`;pg.style.opacity=0;
+    await new Promise(r=>setTimeout(r,280));
+  }
+  page=n;chrome();await render(n);
+  pg.style.transition='none';pg.style.transform=`translateX(${dir>0?-30:30}%)`;void pg.offsetWidth;
+  pg.style.transition='';pg.style.transform='';pg.style.opacity=1;turning=false;
+}
+const next=()=>go(page+1,1),prev=()=>go(page-1,-1);
+
+/* swipe: in an Arabic book you turn forward by swiping to the right */
+let sx=0,sy=0,moved=false;
+$('#stage').addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;moved=false});
+$('#stage').addEventListener('pointerup',e=>{
+  const dx=e.clientX-sx,dy=e.clientY-sy;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){moved=true;dx>0?next():prev()}
+});
+pg.addEventListener('click',e=>{
+  const v=e.target.closest('.v');if(!v||moved)return;
+  bm={page,key:v.dataset.k};store.set(KEY,bm);
+  pg.querySelectorAll('.v').forEach(x=>x.classList.toggle('mk',x==v));chrome();say('Bookmark saved at '+v.dataset.k);
+});
+$('#rbm').onclick=()=>{
+  if(bm&&bm.page==page){bm=null;say('Bookmark removed')}else{bm={page,key:null};say('Bookmark saved on page '+page)}
+  store.set(KEY,bm);pg.querySelectorAll('.v.mk').forEach(x=>x.classList.remove('mk'));chrome();
+};
+$('.bar').insertAdjacentHTML('beforeend','<button id="bmgo">Go to 🔖</button>');
+$('#bmgo').onclick=()=>bm&&go(bm.page,bm.page>page?1:-1).then(()=>{if(bm.key)pg.querySelector(`.v[data-k="${bm.key}"]`)?.scrollIntoView({block:'center'})});
+$('#rn').onclick=next;$('#rp').onclick=prev;
+sl.oninput=()=>$('#cnt').textContent=`${sl.value} / ${TOTAL}`;
+sl.onchange=()=>go(+sl.value,+sl.value>page?1:-1);
+$('#rsel').onchange=async e=>{
+  try{const d=await get(`${Q}/chapters/${e.target.value}`);go(d.chapter.pages[0],1)}catch{say("Couldn't jump. Check your internet.")}
+};
+async function fillSurahs(){
+  try{if(!surahs.length)surahs=(await get(A+'/surah')).data;
+    $('#rsel').innerHTML=surahs.map(s=>`<option value="${s.number}">${s.number}. ${esc(s.englishName)}</option>`).join('')}catch{}
+}
+async function openReader(){
+  rd.classList.add('on');fab.style.display='none';
+  await fillSurahs();chrome();await render(page);
+  if(bm&&bm.page==page&&bm.key)pg.querySelector(`.v[data-k="${bm.key}"]`)?.scrollIntoView({block:'center'});
+}
+$('#rhome').onclick=()=>{rd.classList.remove('on');fab.style.display='block'};
+fab.onclick=openReader;
+addEventListener('keydown',e=>{if(!rd.classList.contains('on'))return;if(e.key=='ArrowRight')next();if(e.key=='ArrowLeft')prev()});
+
+/* intro video, then the reader */
+const intro=$('#intro'),iv=$('#iv');let done=false;
+const finish=()=>{if(done)return;done=true;intro.style.opacity=0;setTimeout(()=>intro.remove(),800);openReader()};
+$('#skipv').onclick=finish;iv.onended=finish;iv.onerror=finish;
+setTimeout(finish,20000);
+iv.play().catch(()=>{$('#tapv').hidden=false});
+$('#tapv').onclick=()=>{$('#tapv').hidden=true;iv.play().catch(finish)};
+})();
+</script>
 </body>
 </html>
