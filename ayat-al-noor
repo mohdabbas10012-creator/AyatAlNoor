@@ -570,12 +570,6 @@ const ART=`<svg class="heroart" viewBox="0 0 480 350" preserveAspectRatio="xMidY
 <path d="M243 24a14 14 0 1 0 9 25a11 11 0 1 1-9-25z" fill="#f6efd9"/>
 <path d="M418 92a20 20 0 1 0 11 36a16 16 0 1 1-11-36z" fill="#f4eed9" opacity=".95"/>
 ${corner(0,0,.8)}${corner(480,0,-.8)}
-<g transform="translate(-88 36) scale(.9)"><path d="M110 326L336 318L372 340L84 340Z" fill="#8c749f"/><path d="M128 326L330 320" stroke="#efe0b8" stroke-width="3" opacity=".8"/>
-<path d="M205 318C192 282 198 244 216 222C230 206 254 204 266 220C280 240 284 270 312 292C320 302 314 318 300 320Z" fill="#7568ad"/>
-<path d="M215 300C240 306 275 306 300 300" stroke="#9b90c8" stroke-width="3" fill="none"/>
-<circle cx="238" cy="196" r="17" fill="#d9b394"/><path d="M222 186c0-18 12-26 28-22 12 4 18 14 14 26-10-10-26-12-42-4z" fill="#f1ecfa"/><path d="M222 192c10-8 28-8 42 0" stroke="#cfc6ea" stroke-width="2" fill="none"/>
-<path d="M240 204c8 6 18 6 24-2-2 12-10 20-22 18z" fill="#4a3f6e"/>
-<path d="M262 244C284 252 300 268 312 292" stroke="#6559a0" stroke-width="9" stroke-linecap="round" fill="none"/></g>
 </svg>`;
 const ORN=`<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="#8f82c4" stroke-width="2.2" opacity=".75"><path d="M6 6C40 8 60 24 56 52 54 66 42 70 36 62 30 54 38 44 46 48"/><path d="M6 6C8 40 24 60 52 56"/><circle cx="20" cy="20" r="6" fill="#b3a8dc"/><circle cx="46" cy="14" r="3.5"/><circle cx="14" cy="46" r="3.5"/><path d="M66 10c10 6 20 6 28 0M10 66c6 10 6 20 0 28"/></g></svg>`;
 const orn=btoa(ORN);
@@ -677,6 +671,7 @@ const setTab=k=>{tab=k;$$('#nav button').forEach(b=>b.classList.toggle('on',b.da
 setTab('home');
 const readerOn=()=>$('#rd').classList.contains('on');
 function closeAll(){panel.classList.remove('on');if(readerOn())$('#rhome').click()}
+new MutationObserver(()=>{if(readerOn()){panel.classList.remove('on');setTab('quran')}}).observe($('#rd'),{attributes:true,attributeFilter:['class']});
 const names=()=>surahs.length?Promise.resolve(surahs):get(A+'/surah').then(d=>surahs=d.data);
 
 /* ---- panels ---- */
