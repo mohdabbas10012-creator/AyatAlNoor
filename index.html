@@ -408,7 +408,7 @@ document.addEventListener('click',e=>{
 new MutationObserver(()=>{const d=$('#daily');if(d&&!$('#watch'))d.closest('.card').insertAdjacentHTML('beforebegin','<p class="sub"><a id="watch" href="watch.html" style="color:#e8bd63">▶ Watch Al-Fatihah 1:2</a></p>')}).observe(app,{childList:true,subtree:true});
 </script>
 <script>
-/* Opening video, whole-Qur'an page reader, bookmark */
+/* Opening video, whole-Qur'an page reader, bookmark, Roman English */
 (()=>{
 const TOTAL=604,KEY='ayat_bm',LAST='ayat_last';
 let bm=store.get(KEY,null),page=Math.min(TOTAL,Math.max(1,+store.get(LAST,1)||1)),cache={},turning=false,list=[];
@@ -427,6 +427,11 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 .rp .v.mk{background:#e8bd6355;box-shadow:0 2px 0 #b8861f}
 .rp .end{color:#16436b;margin:0 3px}
 .rp .no{text-align:center;color:#16436b;font:600 1rem system-ui;padding-top:8px}
+.rp .rm{direction:ltr;text-align:left;font:500 1.02rem/1.65 system-ui,sans-serif;color:#2c3e66;padding:2px 2px 10px;border-bottom:1px dashed #4a6a8a55}
+.rp .rm.big{font-size:1.2rem;line-height:1.85;padding:8px 2px}
+.rp .rm.bm{text-align:center;border:0;font-style:italic}
+.rp .rm .n{display:inline-block;min-width:1.7em;color:#16436b;font:700 .8rem system-ui}
+#rrm{font-weight:700}
 #ft{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid #1f3b46}
 #sl{flex:1;direction:rtl;accent-color:#e8bd63}
 #bmgo{display:none}
@@ -437,7 +442,7 @@ document.body.insertAdjacentHTML('beforeend',`<style>
 #intro button{position:absolute;right:14px;top:14px;background:#000a;color:#fff;border-color:#fff6}
 #intro #tapv{right:auto;left:50%;top:auto;bottom:12vh;transform:translateX(-50%);font-size:1.1rem;padding:12px 26px}
 </style>
-<div id="rd"><div class="bar"><button id="rhome">‹ Home</button><select id="rsel" aria-label="Go to surah"></select><button id="rbm" aria-label="Bookmark this page">🔖</button></div>
+<div id="rd"><div class="bar"><button id="rhome">‹ Home</button><select id="rsel" aria-label="Go to surah"></select><button id="rrm" aria-label="Roman English">Aa</button><button id="rbm" aria-label="Bookmark this page">🔖</button></div>
 <div id="stage"><div id="pg"></div></div>
 <div id="ft"><button id="rn" aria-label="Next page">‹</button><input id="sl" type="range" min="1" max="${TOTAL}" aria-label="Page"><button id="rp" aria-label="Previous page">›</button><span id="cnt" class="dim" style="min-width:5.5em;text-align:center"></span></div></div>
 <button id="fab">📖 Read Qur'an</button><div id="toast"></div>
@@ -451,32 +456,52 @@ async function fetchPage(n){
   if(cache[n])return cache[n];
   return cache[n]=(await get(`${A}/page/${n}/quran-uthmani`)).data.ayahs;
 }
-function html(ayahs){
+const rcache={};
+async function fetchRoman(n){
+  if(rcache[n])return rcache[n];
+  const d=(await get(`${A}/page/${n}/en.transliteration`)).data.ayahs,m={};
+  d.forEach(a=>m[a.surah.number+':'+a.numberInSurah]=a.text);
+  return rcache[n]=m;
+}
+function html(ayahs,rom){
+  const mode=rom?store.get('ayat_rm','off'):'off';
   let out='',buf='';const flush=()=>{if(buf)out+=`<div class="lines">${buf}</div>`;buf=''};
   ayahs.forEach(a=>{
     let text=a.text;const s=a.surah.number,k=s+':'+a.numberInSurah;
+    let r=rom?(rom[k]||''):'';
     if(a.numberInSurah==1){
       flush();out+=`<div class="band">${esc(a.surah.name)}</div>`;
       const w=text.split(' ');
-      if(s!=1&&s!=9&&plain(w[0])=='بسم'){out+=`<div class="band">${esc(w.slice(0,4).join(' '))}</div>`;text=w.slice(4).join(' ')}
+      if(s!=1&&s!=9&&plain(w[0])=='بسم'){
+        out+=`<div class="band">${esc(w.slice(0,4).join(' '))}</div>`;text=w.slice(4).join(' ');
+        if(rom){const rw=r.split(' ');if(/^bismi/i.test(rw[0])){out+=`<div class="rm bm">${esc(rw.slice(0,4).join(' '))}</div>`;r=rw.slice(4).join(' ')}}
+      }
     }
-    buf+=`<span class="v${bm&&bm.key==k?' mk':''}" data-k="${k}">${esc(text)} <span class="end">﴿${num(a.numberInSurah)}﴾</span></span> `;
+    const mk=bm&&bm.key==k?' mk':'';
+    if(mode=='both'){flush();out+=`<div class="lines"><span class="v${mk}" data-k="${k}">${esc(text)} <span class="end">﴿${num(a.numberInSurah)}﴾</span></span></div><div class="rm">${esc(r)}</div>`}
+    else if(mode=='roman'){flush();out+=`<div class="rm big"><span class="v${mk}" data-k="${k}"><b class="n">${a.numberInSurah}</b> ${esc(r)}</span></div>`}
+    else buf+=`<span class="v${mk}" data-k="${k}">${esc(text)} <span class="end">﴿${num(a.numberInSurah)}﴾</span></span> `;
   });
   flush();return out;
 }
 async function render(n){
   try{
-    const a=await fetchPage(n);
-    pg.innerHTML=`<div class="rp">${html(a)}<div class="no">${n}</div></div>`;
+    const a=await fetchPage(n);let rom=null;
+    if(store.get('ayat_rm','off')!='off'){try{rom=await fetchRoman(n)}catch{say("Couldn't load Roman text. Showing Arabic.")}}
+    pg.innerHTML=`<div class="rp">${html(a,rom)}<div class="no">${n}</div></div>`;
     $('#rsel').value=a[0].surah.number;
   }catch(e){pg.innerHTML=`<div class="card" style="text-align:center">Couldn't load page ${n}.<div class="row"><button id="rtry">Try again</button></div></div>`;$('#rtry').onclick=()=>render(n)}
   $('#stage').scrollTop=0;
-  if(n<TOTAL)fetchPage(n+1).catch(()=>{});if(n>1)fetchPage(n-1).catch(()=>{});
+  const rm=store.get('ayat_rm','off')!='off';
+  if(n<TOTAL){fetchPage(n+1).catch(()=>{});if(rm)fetchRoman(n+1).catch(()=>{})}
+  if(n>1){fetchPage(n-1).catch(()=>{});if(rm)fetchRoman(n-1).catch(()=>{})}
 }
 function chrome(){
   sl.value=page;$('#cnt').textContent=`${page} / ${TOTAL}`;
   $('#rbm').style.background=bm&&bm.page==page?'#e8bd63':'';
   const g=$('#bmgo');if(g)g.style.display=bm&&bm.page!=page?'inline-block':'none';
+  const m=store.get('ayat_rm','off'),rb=$('#rrm');
+  if(rb){rb.textContent=m=='off'?'Aa':m=='both'?'ع+Aa':'Aa·only';rb.style.background=m=='off'?'':'#e8bd63';rb.style.color=m=='off'?'':'#1c1308'}
   store.set(LAST,page);
 }
 async function go(n,dir=0){
@@ -510,6 +535,10 @@ $('#rbm').onclick=()=>{
 };
 $('.bar').insertAdjacentHTML('beforeend','<button id="bmgo">Go to 🔖</button>');
 $('#bmgo').onclick=()=>bm&&go(bm.page,bm.page>page?1:-1).then(()=>{if(bm.key)pg.querySelector(`.v[data-k="${bm.key}"]`)?.scrollIntoView({block:'center'})});
+$('#rrm').onclick=()=>{
+  const m={off:'both',both:'roman',roman:'off'}[store.get('ayat_rm','off')];
+  store.set('ayat_rm',m);chrome();say({off:'Arabic only',both:'Arabic + Roman English',roman:'Roman English only'}[m]);render(page);
+};
 $('#rn').onclick=next;$('#rp').onclick=prev;
 sl.oninput=()=>$('#cnt').textContent=`${sl.value} / ${TOTAL}`;
 sl.onchange=()=>go(+sl.value,+sl.value>page?1:-1);
@@ -711,10 +740,12 @@ function setPanel(){
   const fs=+store.get('ayat_fs',1);
   body.innerHTML=`<h1>Settings</h1><p class="sub">Make it comfortable for you</p>
   <div class="card"><b>Translation language</b><div class="row" id="sl2">${Object.entries(LANG).map(([k,v])=>`<button data-l2="${k}" class="${k==lang?'on':''}">${v[0]}</button>`).join('')}</div></div>
+  <div class="card"><b>Qur'an reading</b><p class="dim">Roman English shows how to read the Arabic in English letters.</p><div class="row" id="rmrow">${[['off','Arabic'],['both','Arabic + Roman'],['roman','Roman only']].map(([k,v])=>`<button data-rm="${k}" class="${k==store.get('ayat_rm','off')?'on':''}">${v}</button>`).join('')}</div></div>
   <div class="card"><b>Reading text size</b><input id="fs" type="range" min=".8" max="1.5" step=".05" value="${fs}" style="width:100%;accent-color:#7a6bb5"><div class="dim" id="fsv">${Math.round(fs*100)}%</div></div>
   <div class="card"><b>Reset</b><p class="dim">Clears your streak, read verses, bookmark and last page on this phone.</p><button id="wipe">Reset my progress</button></div>
   <div class="card"><b>About</b><p class="dim">Ayat Al Noor. Qur'an text and word meanings come from Quran.com and Al Quran Cloud. Please have a teacher check the explanations before you rely on them.</p></div>`;
   $('#sl2').onclick=e=>{const b=e.target.closest('[data-l2]');if(!b)return;lang=b.dataset.l2;store.set('lang',lang);setPanel();home()};
+  $('#rmrow').onclick=e=>{const b=e.target.closest('[data-rm]');if(!b)return;store.set('ayat_rm',b.dataset.rm);setPanel()};
   $('#fs').oninput=e=>{store.set('ayat_fs',e.target.value);applyFs();$('#fsv').textContent=Math.round(e.target.value*100)+'%'};
   $('#wipe').onclick=()=>{if(confirm('Reset all progress and bookmarks?')){['read','days','ayat_bm','ayat_last'].forEach(k=>{try{localStorage.removeItem(k)}catch{}});location.reload()}};
 }
